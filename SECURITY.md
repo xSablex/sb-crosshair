@@ -1,29 +1,20 @@
 # Security
 
-## Reporting a problem
+Found a vulnerability? Use **Report a vulnerability** on the Security tab, not a public issue. Only the latest release is supported.
 
-Please report vulnerabilities privately with **Report a vulnerability** on this repository's Security tab, not in a public issue. Only the latest release is supported.
+## What it does
 
-## What the program does
-
-- Creates its own transparent overlay window, settings window and tray icon.
-- Reads and writes one settings file, `SBCrosshair.ini`, in its own folder. While saving, it briefly uses `SBCrosshair.ini.t`.
-- Asks Windows to notify it when a different window becomes active (`SetWinEventHook`, out of context), so it can bring the marker back to the front. The notification arrives in the program's own process; no code enters other programs, and the program doesn't read their titles or contents.
-- Runs with normal user rights.
+- Draws its own transparent window, settings window and tray icon, with normal user rights.
+- Reads and writes one file, `SBCrosshair.ini`, in its own folder.
+- Asks Windows to tell it when you switch windows (`SetWinEventHook`, out of context) so it can bring the crosshair back to the front. Nothing is loaded into other programs.
+- Opens this repository in your browser when you click a link on the About page. It never goes online by itself.
 
 ## What it doesn't do
 
-- Inject code, install input hooks or drivers, or open or read other processes.
-- Use the network, collect data or update itself.
-- Start with Windows or store anything in the registry.
-- Pack or obfuscate the executable.
-- Hide from, or interfere with, anti-cheat software. It leaves the marker alone while Windows reports an exclusive-fullscreen application.
+- No injection, drivers or keyboard and mouse hooks, and no reading of other programs' memory.
+- No telemetry, auto-update, auto-start or registry entries.
+- No packing or obfuscation, and no attempt to hide from anti-cheat.
 
-## Project controls
+## Staying safe
 
-Changes to `main` need a pull request approved by the owner, and force pushes and deletion are blocked. Only the owner can create release tags. The rules are in `.github/rulesets`.
-
-## Running it safely
-
-- Download only from this repository's Releases page and check the SHA-256 checksum. The program is not code-signed.
-- Keep it in its own folder. Like most portable programs, it could load a malicious DLL placed beside it, so don't run it from a shared or cluttered download folder.
+Only download it from this repository, and check the SHA-256. Keep it in its own folder: like most portable apps, it could load a malicious DLL placed beside it.

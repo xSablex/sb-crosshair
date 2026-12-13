@@ -9,6 +9,7 @@
 #include <shellscalingapi.h>
 #include <initializer_list>
 #include <math.h>
+#include <objbase.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
@@ -18,12 +19,12 @@ namespace {
 constexpr wchar_t kOverlayClass[] = L"SBCrosshairOverlay";
 constexpr wchar_t kSettingsClass[] = L"SBCrosshairSettings";
 constexpr wchar_t kPreviewClass[] = L"SBCrosshairPreview";
-constexpr UINT kMsgTray = WM_APP + 1, kMsgOpen = WM_APP + 2;
+constexpr UINT kMsgTray = WM_APP + 1, kMsgOpen = WM_APP + 2, kMsgTrim = WM_APP + 3;
 constexpr UINT_PTR kSaveTimer = 1, kRaiseTimer = 2, kAnimTimer = 3;
 
 constexpr COLORREF kBg = RGB(17, 18, 23), kPanel = RGB(30, 32, 40), kEdge = RGB(58, 62, 76),
                    kText = RGB(236, 238, 244), kMuted = RGB(156, 162, 178), kAccent = RGB(255, 45, 70),
-                   kDisabled = RGB(92, 96, 110), kGlow = RGB(150, 30, 36),
+                   kDisabled = RGB(92, 96, 110), kGlow = RGB(122, 28, 34),
                    kBurgundy = RGB(0x38, 0x0E, 0x0E);  // SB brand colour
 
 enum Id {
@@ -32,9 +33,14 @@ enum Id {
     IdSizeVal = 150,                                  // value labels, same order
     IdDot = 160, IdVisible, IdDisplay, IdReset, IdQuit, IdHint,
     IdSizeName = 170,                                 // slider names, same order
-    IdLast = 180,
+    IdAnimate = 174, IdAbout,
+    IdAboutLogo = 180, IdAboutName, IdAboutBy, IdAboutText, IdAboutUrl, IdUpdates, IdGitHub, IdReleases, IdBack,
+    IdLast = 190,
     IdTrayOpen = 200, IdTrayToggle, IdTrayQuit, IdTrayRefresh
 };
+
+constexpr wchar_t kRepoUrl[] = L"https://github.com/xSablex/sb-crosshair";
+constexpr wchar_t kReleasesUrl[] = L"https://github.com/xSablex/sb-crosshair/releases";
 
 struct Swatch { const wchar_t* name; COLORREF color; };
 constexpr Swatch kSwatches[] = {
@@ -48,7 +54,7 @@ inline float Maxf(float a, float b) { return a > b ? a : b; }
 HINSTANCE gInst;
 HWND gOverlay, gSettings;
 HFONT gFont, gBold, gTitle;
-HICON gTrayIcon, gHeaderIcon, gBigIcon, gSmallIcon;
+HICON gTrayIcon, gHeaderIcon, gBigIcon, gSmallIcon, gLogo;
 UINT gTaskbarCreated;
 Settings gS;
 int gWinX = CW_USEDEFAULT, gWinY = CW_USEDEFAULT;
@@ -75,6 +81,7 @@ void Load() {
     gS.opacity = IniInt(L"Opacity", d.opacity);
     gS.dot = IniInt(L"CentreDot", d.dot) != 0;
     gS.visible = IniInt(L"Visible", d.visible) != 0;
+    gS.animations = IniInt(L"Animations", d.animations) != 0;
     GetPrivateProfileStringW(L"Crosshair", L"Display", L"", gS.display, ARRAYSIZE(gS.display), gIni);
     gWinX = IniInt(L"WindowX", CW_USEDEFAULT);
     gWinY = IniInt(L"WindowY", CW_USEDEFAULT);
@@ -85,8 +92,8 @@ bool Save() {
     char buf[512];
     const int n = snprintf(buf, sizeof buf,
         "[Crosshair]\r\nStyle=%d\r\nColor=%lu\r\nSize=%d\r\nThickness=%d\r\nGap=%d\r\nOpacity=%d\r\n"
-        "CentreDot=%d\r\nVisible=%d\r\nDisplay=%ls\r\nWindowX=%d\r\nWindowY=%d\r\n",
-        gS.style, (unsigned long)gS.color, gS.size, gS.thickness, gS.gap, gS.opacity, gS.dot, gS.visible,
+        "CentreDot=%d\r\nVisible=%d\r\nAnimations=%d\r\nDisplay=%ls\r\nWindowX=%d\r\nWindowY=%d\r\n",
+        gS.style, (unsigned long)gS.color, gS.size, gS.thickness, gS.gap, gS.opacity, gS.dot, gS.visible, gS.animations,
         gS.display, gWinX, gWinY);
     if (!gIni[0] || n <= 0 || n >= (int)sizeof buf) return false;
     // Write a temporary file, then swap it in, so a crash can't leave a half-written file.
@@ -292,6 +299,9 @@ LRESULT CALLBACK OverlayProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER:
             if (wp == kSaveTimer) SaveNow();
             if (wp == kRaiseTimer) { KillTimer(w, kRaiseTimer); RaiseOverlay(); }
+            return 0;
+        case kMsgTrim:
+            if (!gSettings) SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
             return 0;
         case WM_COMMAND: OnTrayCommand(LOWORD(wp)); return 0;
         case kMsgOpen: OpenSettings(SW_SHOWNORMAL); return 0;

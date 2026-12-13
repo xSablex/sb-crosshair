@@ -114,7 +114,7 @@ public static class LiveTest {
   static void Click(IntPtr dlg, int id) { Send(GetDlgItem(dlg, id), 0xF5, 0, 0); }  // BM_CLICK
   // Same as a click, but without BM_CLICK's side effect of activating the window: used on the visible desktop.
   static void Command(IntPtr dlg, int id) {
-    IntPtr c = GetDlgItem(dlg, id); if (id == 160 || id == 161) Send(c, 0xF1, 1 - Send(c, 0xF0, 0, 0), 0);  // BM_SETCHECK
+    IntPtr c = GetDlgItem(dlg, id); if (id == 160 || id == 161 || id == 174) Send(c, 0xF1, 1 - Send(c, 0xF0, 0, 0), 0);  // BM_SETCHECK
     Send(dlg, 0x111, id, (long)c);
   }
   static void Slide(IntPtr dlg, int id, int v) { IntPtr t = GetDlgItem(dlg, id); Send(t, 0x405, 1, v); Send(dlg, 0x114, 5, (long)t); }  // TBM_SETPOS, WM_HSCROLL
@@ -174,6 +174,13 @@ public static class LiveTest {
       int d1 = Diff(shot, lit); Pump(1500); Save(dlg, rest); int d2 = Diff(shot, rest);
       Check("burgundy lighting appears on hover and fades out afterwards", d1 > 500 && d2 == 0, d1 + " samples lit, " + d2 + " after fading");
       double cpu = Cpu(p, 3000); Check("animation stops when nothing is changing", cpu == 0, cpu + " ms CPU in 3 s");
+      Command(dlg, 174); FakeHover(dlg); Pump(40); Save(dlg, rest); Command(dlg, 174); Pump(800); Save(dlg, lit);
+      int tick = 0; using (var x = new Bitmap(shot)) using (var y = new Bitmap(rest)) for (int j = 0; j < x.Height; j += 4) for (int i = 0; i < x.Width; i += 4) if (x.GetPixel(i, j) != y.GetPixel(i, j) && j < 480) tick++;
+      Check("UI animations option turns the lighting off and on", tick < 400 && Diff(shot, lit) == 0, tick + " samples differ (hover highlight only)");
+      Command(dlg, 175); Pump(150); Save(dlg, Path.ChangeExtension(shot, null) + "-about.png");
+      Check("About page replaces the settings controls", IsWindowVisible(GetDlgItem(dlg, 186)) && IsWindowVisible(GetDlgItem(dlg, 185)) && !IsWindowVisible(GetDlgItem(dlg, 140)) && !IsWindowVisible(GetDlgItem(dlg, 100)), null);
+      Send(dlg, 0x111, 2, 0); Pump(150); Save(dlg, lit);
+      Check("Esc returns from About to unchanged settings", IsWindowVisible(dlg) && Diff(shot, lit) == 0, null);
       cpu = MovingCost(p, dlg, 3000); Console.WriteLine("INFO  lighting in constant motion at about twice its normal frame rate: {0:F0}% of one core", cpu); Pump(1200);
       FakeHover(dlg); ShowWindow(dlg, 7); Pump(100); cpu = Cpu(p, 3000);
       Check("animation stops when the window is minimised mid-animation", cpu == 0, cpu + " ms CPU in 3 s");
@@ -236,9 +243,9 @@ public static class LiveTest {
       bool moved = r.L == m.L + 100; Send(ov, 0x7E, 32, 0);
       Check("display-change message re-centres a displaced marker (simulated)", moved && Centred(ov, m, out d), d);
 
-      Slide(dlg, 140, 48); Command(dlg, 124); Pump(800);
+      Slide(dlg, 140, 48); Command(dlg, 124); Command(dlg, 174); Pump(800);
       string ini = File.ReadAllText(Ini(exe));
-      Check("settings saved to the INI file", ini.Contains("Style=4\r") && ini.Contains("Size=48\r") && ini.Contains("Thickness=4\r") && ini.Contains("Gap=10\r") && ini.Contains("Opacity=50\r"), null);
+      Check("settings saved to the INI file", ini.Contains("Animations=0\r") && ini.Contains("Style=4\r") && ini.Contains("Size=48\r") && ini.Contains("Thickness=4\r") && ini.Contains("Gap=10\r") && ini.Contains("Opacity=50\r"), null);
       Send(dlg, 0x10, 0, 0); Pump(200);
       Check("closing settings keeps the marker running", FindWindow("SBCrosshairSettings", null) == IntPtr.Zero && IsWindowVisible(ov) && !p.HasExited, null);
       Check("never took focus during the test", !OursInFront(p), null);
@@ -248,7 +255,7 @@ public static class LiveTest {
       p = Start(exe, null, 4); ov = WaitFor("SBCrosshairOverlay"); dlg = WaitFor("SBCrosshairSettings"); Pump(300);
       SetWindowPos(back.Handle, ov, 0, 0, 0, 0, 0x13); Pump(300);
       GetWindowRect(ov, out r);
-      Check("settings restored after restart", r.R - r.L == 48 && Near(Pixel(cx, cy), Color.FromArgb(0, 128, 115)), S(r));
+      Check("settings restored after restart", r.R - r.L == 48 && Send(GetDlgItem(dlg, 174), 0xF0, 0, 0) == 0 && Near(Pixel(cx, cy), Color.FromArgb(0, 128, 115)), S(r));
       Command(dlg, 164);
       Check("Quit button exits with code 0", p.WaitForExit(3000) && p.ExitCode == 0, null);
     } finally { back.Close(); if (!p.HasExited) p.Kill(); }

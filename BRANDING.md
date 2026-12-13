@@ -4,7 +4,7 @@ The [MIT licence](LICENSE) covers the source code. It does not cover the SB bran
 
 - the names "SB", "SB Studios", "SB | Crosshair" and "xSABLEX"
 - the SB emblem and the SB Crosshair logo
-- the files `docs/logo.png`, `docs/banner.svg` and `res/app.ico`, and the logo where it appears in screenshots
+- the files `docs/logo.png` and `res/app.ico`, and the logo where it appears in screenshots
 
 You may share unmodified official releases, and use the name to refer to this project truthfully.
 

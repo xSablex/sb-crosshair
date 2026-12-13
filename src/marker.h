@@ -17,6 +17,7 @@ struct Settings {
     int opacity = 100;    // percent
     bool dot = true;      // centre dot; not used by Dot
     bool visible = true;
+    bool animations = true;  // settings-window lighting and transitions
     wchar_t display[CCHDEVICENAME] = L"";  // empty = Windows primary display
 };
 

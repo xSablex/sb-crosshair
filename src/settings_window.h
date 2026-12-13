@@ -22,8 +22,13 @@ struct Surface {
     HBITMAP bmp = nullptr;
     HGDIOBJ old = nullptr;
     DWORD* bits = nullptr;
-    void Create(int w, int h) {
+    void Free() {
         if (dc) { SelectObject(dc, old); DeleteObject(bmp); DeleteDC(dc); }
+        dc = nullptr;
+        bits = nullptr;
+    }
+    void Create(int w, int h) {
+        Free();
         BITMAPINFO bi{};
         bi.bmiHeader.biSize = sizeof bi.bmiHeader;
         bi.bmiHeader.biWidth = w;
@@ -37,6 +42,7 @@ struct Surface {
 };
 Surface gGlow, gBack, gScratch;  // the light, the window background with the light on it, one control's drawing
 bool gBackStale = true;
+bool gAboutPage;
 
 bool IsPresetColor() {
     for (const auto& s : kSwatches) if (s.color == gS.color) return true;
@@ -46,10 +52,12 @@ bool IsPresetColor() {
 bool IsSelected(int id) {
     if (id >= IdSwatch && id < IdSwatch + kSwatchCount) return kSwatches[id - IdSwatch].color == gS.color;
     if (id >= IdStyle && id < IdStyle + StyleCount) return id - IdStyle == gS.style;
+    if (id == IdAnimate) return gS.animations;
     return id == IdCustom ? !IsPresetColor() : id == IdDot ? gS.dot : id == IdVisible && gS.visible;
 }
 
-bool MotionAllowed() {  // Windows setting: Accessibility > Visual effects > Animation effects
+bool MotionAllowed() {  // Our own option, and the Windows setting: Accessibility > Visual effects > Animation effects
+    if (!gS.animations) return false;
     BOOL on = TRUE;
     SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0);
     return on;
@@ -149,7 +157,7 @@ void MakeSurfaces() {
         for (int x = 0; x < 2 * gGlowR; ++x) {
             const float dx = x + .5f - gGlowR, dy = y + .5f - gGlowR;
             const float f = Maxf(0.f, 1.f - (dx * dx + dy * dy) / rr);
-            const DWORD a = (DWORD)(f * f * 130.f);
+            const DWORD a = (DWORD)(f * f * 100.f);
             px[y * 2 * gGlowR + x] = (a << 24) | ((GetRValue(kGlow) * a / 255) << 16) |
                                      ((GetGValue(kGlow) * a / 255) << 8) | (GetBValue(kGlow) * a / 255);
         }
@@ -277,7 +285,7 @@ void DrawButton(HWND c, int id, HDC dc, RECT r) {
         const int inset = Px(7) - (int)(Px(2) * Maxf(a.hover, a.select) + .5f);
         InflateRect(&r, -inset, -inset);
         Fill(dc, r, kSwatches[id - IdSwatch].color);
-    } else if (id == IdDot || id == IdVisible) {
+    } else if (id == IdDot || id == IdVisible || id == IdAnimate) {
         const int s = Px(18);
         RECT b{r.left + Px(2), (r.top + r.bottom - s) / 2, 0, 0};
         b.right = b.left + s;
@@ -306,8 +314,19 @@ void DrawButton(HWND c, int id, HDC dc, RECT r) {
 }
 
 void DrawLabel(HWND c, int id, HDC dc, RECT r) {
-    wchar_t text[96];
+    if (id == IdAboutLogo) {
+        if (gLogo) DrawIconEx(dc, 0, 0, gLogo, r.right, r.bottom, 0, nullptr, DI_NORMAL);
+        return;
+    }
+    wchar_t text[160];
     GetWindowTextW(c, text, ARRAYSIZE(text));
+    if (id >= IdAboutName) {
+        if (id == IdAboutName) SelectObject(dc, gTitle);
+        else if (id == IdAboutBy) SelectObject(dc, gBold);
+        else SetTextColor(dc, kMuted);
+        DrawTextW(dc, text, -1, &r, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+        return;
+    }
     const int slider = id >= IdSizeName ? id - IdSizeName : id - IdSizeVal;
     if (id == IdHint) SetTextColor(dc, gSaveFailed ? RGB(255, 170, 60) : kMuted);
     else if (!IsWindowEnabled(GetDlgItem(gSettings, IdSize + slider))) SetTextColor(dc, kDisabled);
@@ -397,6 +416,7 @@ void SyncControls() {
     CheckDlgButton(gSettings, IdDot, gS.dot ? BST_CHECKED : BST_UNCHECKED);
     EnableWindow(GetDlgItem(gSettings, IdDot), gS.style != Dot);
     CheckDlgButton(gSettings, IdVisible, gS.visible ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(gSettings, IdAnimate, gS.animations ? BST_CHECKED : BST_UNCHECKED);
     const Display d = TargetDisplay();
     const RECT& r = d.info.rcMonitor;
     const wchar_t* name = d.info.szDevice;
@@ -418,7 +438,9 @@ void Changed() {
 }
 
 HICON LoadAppIcon(int size) {
-    return (HICON)LoadImageW(gInst, MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, 0);
+    HICON icon = nullptr;
+    LoadIconWithScaleDown(gInst, MAKEINTRESOURCEW(1), size, size, &icon);
+    return icon;
 }
 
 void MakeDpiResources(HWND w) {
@@ -433,8 +455,9 @@ void MakeDpiResources(HWND w) {
     gTitle = make(15, FW_BOLD);
     MakeSurfaces();
 
-    const HICON old[] = {gHeaderIcon, gBigIcon, gSmallIcon};
+    const HICON old[] = {gHeaderIcon, gBigIcon, gSmallIcon, gLogo};
     gHeaderIcon = LoadAppIcon(Px(32));
+    gLogo = LoadAppIcon(Px(128));
     gBigIcon = LoadAppIcon(GetSystemMetricsForDpi(SM_CXICON, dpi));
     gSmallIcon = LoadAppIcon(GetSystemMetricsForDpi(SM_CXSMICON, dpi));
     SendMessageW(w, WM_SETICON, ICON_BIG, (LPARAM)gBigIcon);
@@ -476,12 +499,44 @@ void Layout(HWND w) {
         SendMessageW(t, TBM_SETPAGESIZE, 0, i == 1 ? 1 : 5);
         put(IdSizeVal + i, WC_STATICW, L"", SS_RIGHT, 360, y + 4, 64, 20);
     }
-    put(IdDot, WC_BUTTONW, L"Centre dot", WS_TABSTOP | BS_AUTOCHECKBOX, 16, 460, 190, 28);
-    put(IdVisible, WC_BUTTONW, L"Show marker", WS_TABSTOP | BS_AUTOCHECKBOX, 224, 460, 200, 28);
+    put(IdDot, WC_BUTTONW, L"Centre dot", WS_TABSTOP | BS_AUTOCHECKBOX, 16, 460, 130, 28);
+    put(IdVisible, WC_BUTTONW, L"Show marker", WS_TABSTOP | BS_AUTOCHECKBOX, 155, 460, 130, 28);
+    put(IdAnimate, WC_BUTTONW, L"UI animations", WS_TABSTOP | BS_AUTOCHECKBOX, 294, 460, 130, 28);
     put(IdDisplay, WC_BUTTONW, L"", WS_TABSTOP, 16, 498, 408, 32);
-    put(IdReset, WC_BUTTONW, L"Reset defaults", WS_TABSTOP, 16, 540, 200, 32);
-    put(IdQuit, WC_BUTTONW, L"Quit", WS_TABSTOP, 224, 540, 200, 32);
+    put(IdReset, WC_BUTTONW, L"Reset defaults", WS_TABSTOP, 16, 540, 130, 32);
+    put(IdAbout, WC_BUTTONW, L"About", WS_TABSTOP, 155, 540, 130, 32);
+    put(IdQuit, WC_BUTTONW, L"Quit", WS_TABSTOP, 294, 540, 130, 32);
     put(IdHint, WC_STATICW, L"", 0, 16, 582, 408, 20);
+
+    put(IdAboutLogo, WC_STATICW, L"SB Crosshair logo", 0, 156, 76, 128, 128);
+    wchar_t name[48];
+    swprintf(name, ARRAYSIZE(name), L"SB | Crosshair %ls", kVersion);
+    put(IdAboutName, WC_STATICW, name, 0, 16, 220, 408, 32);
+    put(IdAboutBy, WC_STATICW, L"Created by xSablex for SB Studios", 0, 16, 256, 408, 20);
+    put(IdAboutText, WC_STATICW, L"Free and open source under the MIT licence.\nThe SB name and logo are reserved.",
+        0, 16, 284, 408, 40);
+    put(IdUpdates, WC_BUTTONW, L"Check for updates", WS_TABSTOP, 86, 344, 268, 32);
+    put(IdGitHub, WC_BUTTONW, L"GitHub", WS_TABSTOP, 86, 386, 129, 32);
+    put(IdReleases, WC_BUTTONW, L"Releases", WS_TABSTOP, 225, 386, 129, 32);
+    put(IdAboutUrl, WC_STATICW, L"These open github.com/xSablex/sb-crosshair in your browser.", 0, 16, 430, 408, 20);
+    put(IdBack, WC_BUTTONW, L"Back", WS_TABSTOP, 16, 540, 408, 32);
+}
+
+// Switches between the settings and About pages, which share one window.
+void ShowPage(bool about) {
+    gAboutPage = about;
+    gHot = 0;
+    for (int id = IdPreview; id < IdLast; ++id)
+        if (HWND c = GetDlgItem(gSettings, id)) ShowWindow(c, (id >= IdAboutLogo) == about ? SW_SHOWNA : SW_HIDE);
+    if (GetForegroundWindow() == gSettings) SetFocus(GetDlgItem(gSettings, about ? IdUpdates : IdAbout));
+}
+
+// Opens a page in the default browser. Only ever called from a button; the program itself has no network code.
+void OpenLink(const wchar_t* url) {
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    const bool ok = (INT_PTR)ShellExecuteW(gSettings, L"open", url, nullptr, nullptr, SW_SHOWNORMAL) > 32;
+    if (SUCCEEDED(com)) CoUninitialize();
+    if (!ok) SetDlgItemTextW(gSettings, IdAboutUrl, L"Couldn't open a browser. Go to github.com/xSablex/sb-crosshair");
 }
 
 void PickCustomColor(HWND owner) {
@@ -496,7 +551,11 @@ void PickCustomColor(HWND owner) {
 }
 
 void OnCommand(HWND w, int id, int code) {
-    if (id == IDCANCEL) { SendMessageW(w, WM_CLOSE, 0, 0); return; }  // Esc
+    if (id == IDCANCEL) {  // Esc
+        if (gAboutPage) ShowPage(false);
+        else SendMessageW(w, WM_CLOSE, 0, 0);
+        return;
+    }
     if (code != BN_CLICKED) return;
     if (id >= IdSwatch && id < IdSwatch + kSwatchCount) {
         gS.color = kSwatches[id - IdSwatch].color;
@@ -512,11 +571,17 @@ void OnCommand(HWND w, int id, int code) {
         case IdCustom: PickCustomColor(w); break;
         case IdDot: gS.dot = IsDlgButtonChecked(w, IdDot) == BST_CHECKED; Changed(); break;
         case IdVisible: gS.visible = IsDlgButtonChecked(w, IdVisible) == BST_CHECKED; Changed(); break;
+        case IdAnimate: gS.animations = IsDlgButtonChecked(w, IdAnimate) == BST_CHECKED; Changed(); break;
+        case IdAbout: ShowPage(true); break;
+        case IdBack: ShowPage(false); break;
+        case IdUpdates: case IdReleases: OpenLink(kReleasesUrl); break;
+        case IdGitHub: OpenLink(kRepoUrl); break;
         case IdDisplay: NextDisplay(); Changed(); break;
-        case IdReset: {  // Appearance and display return to defaults; show/hide stays as the user left it.
-            const bool visible = gS.visible;
+        case IdReset: {  // Appearance and display return to defaults; show/hide and animations stay as they are.
+            const bool visible = gS.visible, animations = gS.animations;
             gS = Settings{};
             gS.visible = visible;
+            gS.animations = animations;
             Changed();
             break;
         }
@@ -534,6 +599,7 @@ LRESULT CALLBACK SettingsProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             const BOOL dark = TRUE;
             DwmSetWindowAttribute(w, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
             Layout(w);
+            ShowPage(false);
             SetHint();
             SyncControls();  // The window isn't visible yet, so this settles without animating.
             return 0;
@@ -582,6 +648,9 @@ LRESULT CALLBACK SettingsProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             }
             gSettings = nullptr;
             SaveNow();
+            // Only the small overlay is left running, so give the settings window's memory back to Windows.
+            for (Surface* s : {&gGlow, &gBack, &gScratch}) s->Free();
+            PostMessageW(gOverlay, kMsgTrim, 0, 0);
             return 0;
         }
     }

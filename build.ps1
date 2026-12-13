@@ -24,7 +24,7 @@ if ($Test) {
 New-Item -ItemType Directory -Force (Join-Path $root "release") | Out-Null
 $exe = Join-Path $root "release\SBCrosshair.exe"
 & $Compiler @common -municode -mwindows -s "-Wl,--no-insert-timestamp" (Join-Path $root "src\main.cpp") -o $exe `
-    -luser32 -lgdi32 -lshell32 -lcomctl32 -lcomdlg32 -ldwmapi -lshcore
+    -luser32 -lgdi32 -lshell32 -lcomctl32 -lcomdlg32 -ldwmapi -lshcore -lole32
 if ($LASTEXITCODE) { throw "Build failed" }
 
 # This toolchain has no resource compiler, so embed the manifest, icon and version info with UpdateResource.
