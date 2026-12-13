@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" role="img" aria-label="SB | Crosshair">
+  <rect width="1200" height="260" fill="#380E0E"/>
+  <rect width="12" height="260" fill="#FF2D46"/>
+  <g fill="#FF2D46">
+    <rect x="1016" y="50" width="8" height="56"/><rect x="1016" y="154" width="8" height="56"/>
+    <rect x="940" y="126" width="56" height="8"/><rect x="1044" y="126" width="56" height="8"/>
+    <rect x="1014" y="124" width="12" height="12"/>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="72" y="138" font-size="76" font-weight="700" fill="#FFFFFF">SB | Crosshair</text>
+    <text x="74" y="190" font-size="28" fill="#E4C9C9">Lightweight. Native. Private.</text>
+  </g>
+</svg>

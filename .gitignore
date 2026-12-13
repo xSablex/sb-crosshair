@@ -1,0 +1,17 @@
+# Build output: published through GitHub Releases, not committed
+/release/
+*.exe
+*.obj
+*.o
+*.pdb
+
+# Local settings and test output
+*.ini
+*.ini.t
+/tests/settings.png
+
+# Editors and Windows
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini
