@@ -19,10 +19,11 @@ try {
     if ($sec) {
         [IO.File]::WriteAllText([IO.Path]::ChangeExtension($exe, ".ini"),
             "[Crosshair]`r`nDisplay=$($sec.DeviceName)`r`nWindowX=$($sec.Bounds.X + 40)`r`nWindowY=40`r`n")
-        Add-Type -Namespace T -Name N -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+        Add-Type -Namespace T -Name N -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
         $p = [LiveTest]::Start($exe, [NullString]::Value, 4)
         try {
-            foreach ($state in "settings open", "settings closed") {
+            foreach ($state in "settings open", "settings minimised", "settings closed") {
+                if ($state -eq "settings minimised") { [void][T.N]::ShowWindowAsync([T.N]::FindWindow("SBCrosshairSettings", [NullString]::Value), 7) }
                 if ($state -eq "settings closed") { [void][T.N]::PostMessage([T.N]::FindWindow("SBCrosshairSettings", [NullString]::Value), 0x10, 0, 0) }
                 Start-Sleep 4
                 $p.Refresh(); $c0 = $p.TotalProcessorTime

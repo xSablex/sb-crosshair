@@ -27,7 +27,7 @@ $exe = Join-Path $root "release\SBCrosshair.exe"
     -luser32 -lgdi32 -lshell32 -lcomctl32 -lcomdlg32 -ldwmapi -lshcore
 if ($LASTEXITCODE) { throw "Build failed" }
 
-# This toolchain has no resource compiler, so embed the manifest and version info with UpdateResource.
+# This toolchain has no resource compiler, so embed the manifest, icon and version info with UpdateResource.
 Add-Type -TypeDefinition @"
 using System; using System.IO; using System.Text; using System.ComponentModel; using System.Runtime.InteropServices;
 public static class Res {
@@ -54,16 +54,24 @@ public static class Res {
         Str("ProductName", "SB | Crosshair"), Str("ProductVersion", "1.0.0"))),
       Node("VarFileInfo", none, 0, true, Node("Translation", new byte[] { 0x09, 0x08, 0xB0, 0x04 }, 4, false)));
   }
-  public static void Embed(string exe, byte[] manifest) {
+  public static void Embed(string exe, byte[] manifest, byte[] ico) {
     var h = BeginUpdateResource(exe, false); if (h == IntPtr.Zero) throw new Win32Exception();
     var v = Version();
     if (!UpdateResource(h, (IntPtr)24, (IntPtr)1, 1033, manifest, manifest.Length)) throw new Win32Exception();
     if (!UpdateResource(h, (IntPtr)16, (IntPtr)1, 2057, v, v.Length)) throw new Win32Exception();
+    int n = BitConverter.ToUInt16(ico, 4); var g = new MemoryStream(); g.Write(ico, 0, 6);
+    for (int i = 0; i < n; i++) {
+      int e = 6 + 16 * i, len = BitConverter.ToInt32(ico, e + 8), off = BitConverter.ToInt32(ico, e + 12);
+      var img = new byte[len]; Array.Copy(ico, off, img, 0, len);
+      if (!UpdateResource(h, (IntPtr)3, (IntPtr)(i + 1), 1033, img, len)) throw new Win32Exception();
+      g.Write(ico, e, 12); g.WriteByte((byte)(i + 1)); g.WriteByte(0);
+    }
+    if (!UpdateResource(h, (IntPtr)14, (IntPtr)1, 1033, g.ToArray(), (int)g.Length)) throw new Win32Exception();
     if (!EndUpdateResource(h, false)) throw new Win32Exception();
   }
 }
 "@
-[Res]::Embed($exe, [IO.File]::ReadAllBytes((Join-Path $root "res\app.manifest")))
+[Res]::Embed($exe, [IO.File]::ReadAllBytes((Join-Path $root "res\app.manifest")), [IO.File]::ReadAllBytes((Join-Path $root "res\app.ico")))
 
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLower()
 [IO.File]::WriteAllText("$exe.sha256", "$hash  SBCrosshair.exe`n")

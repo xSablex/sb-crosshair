@@ -8,7 +8,7 @@
 # Local settings and test output
 *.ini
 *.ini.t
-/tests/settings.png
+/tests/*.png
 
 # Editors and Windows
 .vs/
