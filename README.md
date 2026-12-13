@@ -2,6 +2,8 @@
 
 # SB | Crosshair
 
+### [⬇ Download Latest Release](https://github.com/xSablex/sb-crosshair/releases/latest)
+
 A small crosshair overlay for Windows. It sits in the centre of your screen, clicks pass straight through it, and it stays out of your way.
 
 Made by [xSablex](https://github.com/xSablex) for SB Studios.
@@ -22,13 +24,13 @@ Get `SBCrosshair.exe` from [Releases](https://github.com/xSablex/sb-crosshair/re
 
 Closing the window leaves the crosshair on. Use the tray icon to change it or quit.
 
-The exe isn't code-signed, so Windows may show a warning. You can check it against the `.sha256` file on the release page:
+The exe isn't code-signed, so Windows may show a warning. You can check it against `SHA256SUMS.txt` on the release page:
 
 ```powershell
 Get-FileHash .\SBCrosshair.exe
 ```
 
-Want it in your Start menu? Put [`install.ps1`](install.ps1) in the same folder as the exe and the `.sha256` file, then run:
+Want it in your Start menu? Put [`install.ps1`](install.ps1) in the same folder as the exe and `SBCrosshair.exe.sha256`, then run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
